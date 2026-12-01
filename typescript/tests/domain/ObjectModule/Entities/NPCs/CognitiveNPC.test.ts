@@ -117,7 +117,7 @@ describe('CognitiveNPC', () => {
     vi.useRealTimers();
   });
 
-  it('deve repassar todos os 5 parâmetros e o modelo ao BDI quando o preset de LLM for alterado', () => {
+  it('deve repassar todos os 5 parâmetros e o modelo ao BDI e atualizar o timeout do CircuitBreaker quando o preset de LLM for alterado', () => {
     const notifySpy = vi.spyOn(npc as any, 'notificarBDI').mockImplementation(() => Promise.resolve());
     
     const presetHandler = (mockEventManager.on as any).mock.calls.find((call: any[]) => call[0] === 'llmPresetChanged')?.[1];
@@ -127,7 +127,7 @@ describe('CognitiveNPC', () => {
       preset: {
         llm_model: 'llama3.2:1b',
         num_ctx: 4096,
-        timeout: 900,
+        timeout: 180,
         stateless: false,
         temperature: 0.2,
         max_tokens: 150
@@ -135,6 +135,161 @@ describe('CognitiveNPC', () => {
     });
 
     expect(notifySpy).toHaveBeenCalledWith('current_llm_model("llama3.2:1b")');
-    expect(notifySpy).toHaveBeenCalledWith('update_settings(4096, 900, false, 0.2, 150)', 'achieve');
+    expect(notifySpy).toHaveBeenCalledWith('update_settings(4096, 180, false, 0.2, 150)', 'achieve');
+    expect(npc.circuitBreaker.timeoutMs).toBe(180000);
+  });
+
+  it('deve executar ações de mundo (follow_player, patrol, open_gate, close_gate, move_to anchor) recebidas via bdiAction', () => {
+    (npc as any).agentName = 'molor';
+    (npc as any).lastPlayerCoords = { x: 350, y: 420 };
+    const openGateSpy = vi.spyOn(npc, 'openGate');
+    const closeGateSpy = vi.spyOn(npc, 'closeGate');
+
+    const bdiHandler = (mockEventManager.on as any).mock.calls.find((call: any[]) => call[0] === 'bdiAction')?.[1];
+    expect(bdiHandler).toBeDefined();
+
+    bdiHandler({ agent: 'molor', action: 'follow_player' });
+    expect(npc.currentBdiState).toBe('following');
+    expect((npc as any).targetDestination).toEqual({ x: 350, y: 420 });
+
+    bdiHandler({ agent: 'molor', action: 'patrol' });
+    expect(npc.currentBdiState).toBe('patrolling');
+    expect((npc as any).targetDestination).not.toBeNull();
+
+    bdiHandler({ agent: 'molor', action: 'open_gate', content: 'stone_wall_gate' });
+    expect(openGateSpy).toHaveBeenCalledWith('stone_wall_gate');
+
+    bdiHandler({ agent: 'molor', action: 'close_gate', content: 'stone_wall_gate' });
+    expect(closeGateSpy).toHaveBeenCalledWith('stone_wall_gate');
+
+    bdiHandler({ agent: 'molor', action: 'move_to', content: 'anchor' });
+    expect((npc as any).targetDestination).toEqual({ x: 100, y: 100 });
+  });
+
+  it('regressão: mensagem transitória *(Sintonizando...)* deve renovar o timeout sem encerrar a espera pela resposta final da LLM', () => {
+    (npc as any).agentName = 'molor';
+    vi.spyOn(npc as any, 'notificarBDI').mockResolvedValue(true);
+    const fallbackSpy = vi.spyOn(npc, 'triggerFallbackDialogue');
+
+    npc.receiveMessage('Me ajude em combate!');
+
+    const bdiHandler = (mockEventManager.on as any).mock.calls.find((call: any[]) => call[0] === 'bdiAction')?.[1];
+
+    // Passam 2.5s de deltaTime e chega o aviso transitório de carregamento do modelo
+    npc.update(2.5);
+    bdiHandler({
+      agent: 'molor',
+      action: 'dialog',
+      content: '*(Sintonizando essência mágica...)*'
+    });
+
+    // Mais 2.5s se passam (total 5.0s > 4.0s original, mas dentro do timer renovado)
+    npc.update(2.5);
+    expect(fallbackSpy).not.toHaveBeenCalled();
+
+    // Chega a resposta final da LLM
+    bdiHandler({
+      agent: 'molor',
+      action: 'dialog',
+      content: 'Criaturas das sombras, sucumbam perante o Eclipse Arcano!'
+    });
+
+    npc.update(5.0);
+    expect(fallbackSpy).not.toHaveBeenCalled();
+    expect(npc.dialogueHistory).toEqual([
+      { speaker: 'player', text: 'Me ajude em combate!' },
+      { speaker: 'npc', text: 'Criaturas das sombras, sucumbam perante o Eclipse Arcano!' }
+    ]);
+  });
+
+  describe('Circuit Breaker e Fallback Cognitivo', () => {
+    it('deve disparar fallback cognitivo e emitir npcDialog se notificarBDI falhar', async () => {
+      vi.spyOn(npc as any, 'notificarBDI').mockResolvedValue(false);
+      const fallbackSpy = vi.spyOn(npc, 'triggerFallbackDialogue');
+
+      npc.receiveMessage('Olá, tudo bem?');
+      await Promise.resolve(); // aguarda a microtask
+
+      expect(fallbackSpy).toHaveBeenCalledWith('Olá, tudo bem?');
+      expect(mockEventManager.dispatch).toHaveBeenCalledWith('npcDialog', expect.objectContaining({
+        npcId: npc.id,
+        message: expect.any(String),
+      }));
+    });
+
+    it('deve disparar fallback cognitivo se o backend demorar mais que o timeout', () => {
+      vi.spyOn(npc as any, 'notificarBDI').mockResolvedValue(true);
+      const fallbackSpy = vi.spyOn(npc, 'triggerFallbackDialogue');
+
+      npc.receiveMessage('Oi');
+      expect(fallbackSpy).not.toHaveBeenCalled();
+
+      // Avança além do timeout do circuit breaker (4000ms padrão) via tick determinístico
+      npc.update(4.1);
+
+      expect(fallbackSpy).toHaveBeenCalledWith('Oi');
+      expect(npc.circuitBreaker.failureCount).toBeGreaterThan(0);
+    });
+
+    it('deve cancelar o timeout e registrar sucesso se bdiAction com dialog chegar a tempo', () => {
+      vi.spyOn(npc as any, 'notificarBDI').mockResolvedValue(true);
+      const fallbackSpy = vi.spyOn(npc, 'triggerFallbackDialogue');
+
+      npc.receiveMessage('Olá mestre');
+
+      // Simula resposta da IA antes do timeout
+      const bdiHandler = (mockEventManager.on as any).mock.calls.find((call: any[]) => call[0] === 'bdiAction')?.[1];
+      expect(bdiHandler).toBeDefined();
+
+      bdiHandler({
+        agent: npc.agentName,
+        action: 'dialog',
+        content: 'Resposta gerada pela LLM!'
+      });
+
+      // Avança o tempo do mundo via deltaTime
+      npc.update(5.0);
+
+      // Não deve ter acionado fallback pois a IA respondeu a tempo
+      expect(fallbackSpy).not.toHaveBeenCalled();
+      expect(npc.circuitBreaker.state).toBe('CLOSED');
+      expect(mockEventManager.dispatch).toHaveBeenCalledWith('npcDialog', expect.objectContaining({
+        npcId: npc.id,
+        message: 'Resposta gerada pela LLM!',
+      }));
+    });
+
+    it('deve responder via fallback imediato se o circuito já estiver OPEN', () => {
+      npc.circuitBreaker.trip('OLLAMA_OFFLINE');
+      expect(npc.circuitBreaker.state).toBe('OPEN');
+
+      const notifySpy = vi.spyOn(npc as any, 'notificarBDI');
+      const fallbackSpy = vi.spyOn(npc, 'triggerFallbackDialogue');
+
+      npc.receiveMessage('Tem alguém aí?');
+
+      // Não deve tentar chamar a IA para não engasgar
+      expect(notifySpy).not.toHaveBeenCalled();
+      expect(fallbackSpy).toHaveBeenCalledWith('Tem alguém aí?');
+      expect(mockEventManager.dispatch).toHaveBeenCalledWith('npcDialog', expect.objectContaining({
+        npcId: npc.id,
+        message: expect.any(String),
+      }));
+    });
+
+    it('deve abrir o circuito e acionar fallback se evento panteaoError for recebido enquanto aguarda IA', () => {
+      vi.spyOn(npc as any, 'notificarBDI').mockResolvedValue(true);
+      const fallbackSpy = vi.spyOn(npc, 'triggerFallbackDialogue');
+
+      npc.receiveMessage('Aguardando resposta...');
+
+      const errorHandler = (mockEventManager.on as any).mock.calls.find((call: any[]) => call[0] === 'panteaoError')?.[1];
+      expect(errorHandler).toBeDefined();
+
+      errorHandler({ message: 'Motor da Ollama abortou (Code: 1)' });
+
+      expect(fallbackSpy).toHaveBeenCalledWith('Aguardando resposta...');
+      expect(npc.circuitBreaker.failureCount).toBeGreaterThan(0);
+    });
   });
 });

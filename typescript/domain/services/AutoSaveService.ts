@@ -238,4 +238,15 @@ export class AutoSaveService {
             this.isSaving = false;
         }
     }
+
+    /**
+     * Limpa temporizadores pendentes e libera recursos do serviço de auto-save.
+     */
+    public destroy(): void {
+        if (this.debounceTimer) {
+            clearTimeout(this.debounceTimer);
+            this.debounceTimer = null;
+        }
+        this.pendingSaveReason = null;
+    }
 }

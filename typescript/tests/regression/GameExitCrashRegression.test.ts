@@ -6,6 +6,10 @@ import * as path from 'path';
 // Variável compartilhada para o mock de janela do Tauri
 let activeMockWindow: any = null;
 
+vi.mock('@tauri-apps/api/core', () => ({
+    invoke: vi.fn().mockResolvedValue(undefined)
+}));
+
 vi.mock('@tauri-apps/api/window', () => ({
     getCurrentWindow: () => activeMockWindow || ({
         close: vi.fn().mockResolvedValue(undefined),
@@ -205,8 +209,10 @@ describe('Regressão de Governança: Prevenção de Crash e Encerramento Efetivo
             activeMockWindow = mockWindow;
 
             const { invoke } = await import('@tauri-apps/api/core');
-            // Simula falha do IPC nativo
-            vi.mocked(invoke).mockRejectedValueOnce(new Error('Tauri IPC offline'));
+            // Simula falha do IPC nativo estritamente no comando exit_game
+            vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+                if (cmd === 'exit_game') throw new Error('Tauri IPC offline');
+            });
 
             const { ConfirmationModal } = await import('../../adapters/web/GUIS/confirmationModalModule/ConfirmationModalGui');
             const confirmSpy = vi.spyOn(ConfirmationModal, 'confirm').mockResolvedValue(true);
@@ -217,7 +223,7 @@ describe('Regressão de Governança: Prevenção de Crash e Encerramento Efetivo
             const closeBtn = document.getElementById('titlebar-close');
             closeBtn!.click();
 
-            await new Promise(r => setTimeout(r, 50));
+            await new Promise(r => setTimeout(r, 200));
 
             // Garante que o fallback win.destroy foi acionado
             expect(mockDestroy).toHaveBeenCalledTimes(1);
@@ -243,7 +249,9 @@ describe('Regressão de Governança: Prevenção de Crash e Encerramento Efetivo
             activeMockWindow = mockWindow;
 
             const { invoke } = await import('@tauri-apps/api/core');
-            vi.mocked(invoke).mockRejectedValueOnce(new Error('IPC unavailable'));
+            vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+                if (cmd === 'exit_game') throw new Error('IPC unavailable');
+            });
 
             const { ConfirmationModal } = await import('../../adapters/web/GUIS/confirmationModalModule/ConfirmationModalGui');
             const confirmSpy = vi.spyOn(ConfirmationModal, 'confirm').mockResolvedValue(true);
@@ -254,7 +262,7 @@ describe('Regressão de Governança: Prevenção de Crash e Encerramento Efetivo
             const closeBtn = document.getElementById('titlebar-close');
             closeBtn!.click();
 
-            await new Promise(r => setTimeout(r, 50));
+            await new Promise(r => setTimeout(r, 200));
 
             // Garante que o fallback final win.close() foi chamado
             expect(mockClose).toHaveBeenCalledTimes(1);

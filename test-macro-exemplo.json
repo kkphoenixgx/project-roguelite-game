@@ -1,0 +1,39 @@
+[
+  {
+    "type": "wait",
+    "ms": 1000,
+    "description": "Aguarda carregamento da tela inicial"
+  },
+  {
+    "type": "click",
+    "x": 640,
+    "y": 400,
+    "description": "Clica no centro da tela para focar"
+  },
+  {
+    "type": "press",
+    "key": "w",
+    "description": "Pressiona W para andar"
+  },
+  {
+    "type": "wait",
+    "ms": 300,
+    "description": "Pausa breve"
+  },
+  {
+    "type": "touchpad_tap",
+    "x": 500,
+    "y": 350,
+    "description": "Dispara projétil via tap de touchpad"
+  },
+  {
+    "type": "screenshot",
+    "name": "execucao_macro_exemplo",
+    "description": "Registra screenshot do estado atual"
+  },
+  {
+    "type": "eval",
+    "code": "window.__GAME_DOMAIN__ ? window.__GAME_DOMAIN__.player.getState() : 'pronto'",
+    "description": "Inspeciona estado do jogador via JS"
+  }
+]

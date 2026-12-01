@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fênix Mascote Pet - Preview & Integração</title>
+  <style>
+    :root {
+      --bg-dark: #12101a;
+      --panel-bg: rgba(28, 22, 45, 0.85);
+      --accent-flame: #ff7700;
+      --accent-gold: #ffd000;
+      --text-main: #f0f0f5;
+      --border-color: rgba(255, 140, 0, 0.3);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+      transition: background 0.3s ease;
+    }
+
+    /* Modos de Fundo para Teste de Transparência */
+    body.mode-dark {
+      background: radial-gradient(circle at 20% 80%, #29153a 0%, #100b1d 100%);
+    }
+
+    body.mode-light {
+      background: #eef2f7;
+      color: #222;
+    }
+
+    body.mode-checkered {
+      background-color: #2a2a35;
+      background-image: 
+        linear-gradient(45deg, #373747 25%, transparent 25%), 
+        linear-gradient(-45deg, #373747 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #373747 75%), 
+        linear-gradient(-45deg, transparent 75%, #373747 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0px;
+    }
+
+    /* Container de Controle Superior */
+    .top-bar {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      z-index: 100;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      padding: 14px 20px;
+      border-radius: 12px;
+      border: 1px solid var(--border-color);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+
+    .title-group h1 {
+      font-size: 1.25rem;
+      color: var(--accent-gold);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-group p {
+      font-size: 0.85rem;
+      opacity: 0.8;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: rgba(255, 120, 0, 0.15);
+      border: 1px solid var(--accent-flame);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      font-size: 0.85rem;
+    }
+
+    body.mode-light button {
+      color: #333;
+    }
+
+    button:hover {
+      background: var(--accent-flame);
+      color: #111;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 15px rgba(255, 119, 0, 0.4);
+    }
+
+    button.active {
+      background: var(--accent-gold);
+      color: #000;
+      border-color: var(--accent-gold);
+    }
+
+    /* Painel Central de Informações & Abas */
+    .info-container {
+      max-width: 900px;
+      margin: 120px auto 40px auto;
+      padding: 24px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      border-radius: 14px;
+      border: 1px solid var(--border-color);
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5);
+    }
+
+    .tabs {
+      display: flex;
+      gap: 10px;
+      border-bottom: 2px solid rgba(255,255,255,0.1);
+      padding-bottom: 10px;
+      margin-bottom: 20px;
+    }
+
+    .tab-btn {
+      background: transparent;
+      border: none;
+      color: #aaa;
+      padding: 6px 12px;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+
+    .tab-btn.active {
+      color: var(--accent-gold);
+      background: rgba(255, 208, 0, 0.15);
+    }
+
+    .tab-content {
+      display: none;
+    }
+
+    .tab-content.active {
+      display: block;
+    }
+
+    pre code {
+      display: block;
+      background: #0d0a14;
+      color: #f8c555;
+      padding: 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      border: 1px solid rgba(255,255,255,0.08);
+      line-height: 1.5;
+    }
+
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+      margin-top: 15px;
+    }
+
+    .gallery-card {
+      background: rgba(0,0,0,0.3);
+      padding: 12px;
+      border-radius: 10px;
+      text-align: center;
+      border: 1px solid rgba(255,255,255,0.05);
+    }
+
+    .gallery-card img {
+      max-width: 100%;
+      height: 140px;
+      object-fit: contain;
+      image-rendering: auto;
+    }
+
+    .gallery-card h4 {
+      color: var(--accent-flame);
+      margin: 8px 0 4px 0;
+      font-size: 0.95rem;
+    }
+
+    .gallery-card p {
+      font-size: 0.75rem;
+      opacity: 0.7;
+    }
+
+    /* =========================================================
+       O PET NO CANTO INFERIOR ESQUERDO (A Solução que o Usuário Quer!)
+       ========================================================= */
+    #phoenix-pet-container {
+      position: fixed;
+      left: 20px;
+      bottom: 20px;
+      width: 240px;
+      height: 257px;
+      z-index: 9999;
+      pointer-events: auto;
+      user-select: none;
+      cursor: pointer;
+      filter: drop-shadow(0 6px 14px rgba(255, 100, 0, 0.25));
+      transition: filter 0.3s ease;
+    }
+
+    #phoenix-pet-container:hover {
+      filter: drop-shadow(0 8px 24px rgba(255, 140, 0, 0.5));
+    }
+
+    /* Canvas do Pet onde os spritesheets são animados via JS */
+    #phoenix-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Balão de Fala Dinâmico acima da Fênix */
+    .speech-bubble {
+      position: absolute;
+      bottom: 240px;
+      left: 30px;
+      background: rgba(20, 16, 32, 0.92);
+      backdrop-filter: blur(8px);
+      border: 2px solid var(--accent-flame);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 14px 14px 14px 2px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      font-size: 0.9rem;
+      min-width: 180px;
+      max-width: 260px;
+      opacity: 0;
+      transform: translateY(10px) scale(0.9);
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      pointer-events: none;
+    }
+
+    .speech-bubble.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .speech-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -10px;
+      left: 14px;
+      border-width: 10px 10px 0 0;
+      border-style: solid;
+      border-color: var(--accent-flame) transparent;
+      display: block;
+      width: 0;
+    }
+  </style>
+</head>
+<body class="mode-dark">
+
+  <!-- BARRA DE CONTROLES SUPERIOR -->
+  <div class="top-bar">
+    <div class="title-group">
+      <h1>🔥 Mascote Fênix (Pet Canto Inferior Esquerdo)</h1>
+      <p>Spritesheets 100% transparentes • Idle, Blink, Talk e Fly Away</p>
+    </div>
+
+    <div class="btn-group">
+      <button onclick="pet.talk('Olá! Sou a sua mascote fênix guardiã!')">💬 Falar</button>
+      <button onclick="pet.blink()">😉 Piscar</button>
+      <button onclick="pet.idle()">✨ Idle (Respiração)</button>
+      <button onclick="pet.flyAway()">🚀 Voar e Sumir</button>
+      <button onclick="pet.summon()">🔥 Invocar Fênix</button>
+      <span style="border-left: 1px solid rgba(255,255,255,0.2); margin: 0 6px;"></span>
+      <button onclick="toggleBackground('mode-dark')">🌙 Escuro</button>
+      <button onclick="toggleBackground('mode-checkered')">🏁 Xadrez (Alpha)</button>
+      <button onclick="toggleBackground('mode-light')">☀️ Claro</button>
+    </div>
+  </div>
+
+  <!-- CONTAINER DE INFORMAÇÕES & DOCUMENTAÇÃO -->
+  <div class="info-container">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('gallery')">🖼️ Galeria de Animações</button>
+      <button class="tab-btn" onclick="switchTab('code')">💻 Como Usar no Seu Projeto</button>
+      <button class="tab-btn" onclick="switchTab('json')">📋 Metadados JSON</button>
+    </div>
+
+    <!-- ABA 1: GALERIA -->
+    <div id="tab-gallery" class="tab-content active">
+      <p style="margin-bottom: 12px; font-size: 0.9rem; opacity: 0.85;">
+        Abaixo estão os previews animados em loop com canal alfa 100% transparente:
+      </p>
+      <div class="gallery-grid">
+        <div class="gallery-card">
+          <img src="previews/phoenix_idle.gif" alt="Idle Animation">
+          <h4>1. Idle (Respiração)</h4>
+          <p>6 frames (280x300) • Brasas flutuantes e respiração suave</p>
+        </div>
+        <div class="gallery-card">
+          <img src="previews/phoenix_blink.gif" alt="Blink Animation">
+          <h4>2. Piscar</h4>
+          <p>4 frames (280x300) • Pálpebra animada com cílio expressivo</p>
+        </div>
+        <div class="gallery-card">
+          <img src="previews/phoenix_talk.gif" alt="Talk Animation">
+          <h4>3. Falar</h4>
+          <p>6 frames (280x300) • Bico articulado com cavidade rubi e língua</p>
+        </div>
+        <div class="gallery-card">
+          <img src="previews/phoenix_fly_away.gif" alt="Fly Away Animation">
+          <h4>4. Voar & Sumir</h4>
+          <p>12 frames (280x300) • Decolagem, rastro de fogo e redução de escala</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ABA 2: CÓDIGO DE INTEGRAÇÃO -->
+    <div id="tab-code" class="tab-content">
+      <p style="margin-bottom: 12px; font-size: 0.9rem;">
+        Copie este código para qualquer projeto web (HTML/React/Vue/Electron). Ele cria o pet exatamente como mostrado aqui:
+      </p>
+      <pre><code>&lt;!-- 1. HTML: Cole antes de fechar o &lt;/body&gt; --&gt;
+&lt;div id="phoenix-pet" style="position: fixed; left: 20px; bottom: 20px; width: 200px; height: 214px; z-index: 9999; cursor: pointer;"&gt;
+  &lt;canvas id="phoenix-canvas" width="280" height="300" style="width:100%; height:100%;"&gt;&lt;/canvas&gt;
+  &lt;div id="phoenix-bubble" style="display:none; position:absolute; bottom:100%; left:20px; background:#1c162d; color:#fff; border:2px solid #ff7700; padding:8px 14px; border-radius:12px; font-size:14px;"&gt;&lt;/div&gt;
+&lt;/div&gt;
+
+&lt;!-- 2. JS: Inicializador da Animação dos Spritesheets --&gt;
+&lt;script&gt;
+  // Carregue a spritesheet desejada (ex: phoenix_idle_sheet.png, 6 frames de 280x300)
+  const img = new Image();
+  img.src = 'public/phoenix_pet/sheets/phoenix_idle_sheet.png';
+  const canvas = document.getElementById('phoenix-canvas');
+  const ctx = canvas.getContext('2d');
+  let frame = 0;
+  
+  img.onload = () => {
+    setInterval(() => {
+      ctx.clearRect(0, 0, 280, 300);
+      ctx.drawImage(img, frame * 280, 0, 280, 300, 0, 0, 280, 300);
+      frame = (frame + 1) % 6;
+    }, 125); // 8 FPS
+  };
+&lt;/script&gt;</code></pre>
+    </div>
+
+    <!-- ABA 3: JSON -->
+    <div id="tab-json" class="tab-content">
+      <p style="margin-bottom: 12px; font-size: 0.9rem;">
+        Arquivo <code>animations.json</code> com as dimensões de cada spritesheet:
+      </p>
+      <pre><code id="json-display">Carregando metadados...</code></pre>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       O ELEMENTO DA FÊNIX PET NO CANTO INFERIOR ESQUERDO
+       ========================================================= -->
+  <div id="phoenix-pet-container" onclick="pet.talk('Criiiii! 🔥 O fogo da sabedoria queima forte!')">
+    <div id="speech-bubble" class="speech-bubble">Olá, aventureiro!</div>
+    <canvas id="phoenix-canvas" width="280" height="300"></canvas>
+  </div>
+
+  <script>
+    // Gerenciador do Pet Fênix
+    class PhoenixPetWidget {
+      constructor() {
+        this.canvas = document.getElementById('phoenix-canvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.bubble = document.getElementById('speech-bubble');
+        
+        this.sheets = {
+          idle: { src: 'sheets/phoenix_idle_sheet.png', count: 6, fps: 8, loop: true },
+          blink: { src: 'sheets/phoenix_blink_sheet.png', count: 4, fps: 10, loop: false },
+          talk: { src: 'sheets/phoenix_talk_sheet.png', count: 6, fps: 10, loop: true },
+          fly_away: { src: 'sheets/phoenix_fly_away_sheet.png', count: 12, fps: 10, loop: false }
+        };
+
+        this.images = {};
+        this.currentState = 'idle';
+        this.currentFrame = 0;
+        this.timer = null;
+        this.blinkInterval = null;
+        this.speechTimeout = null;
+        this.isVanished = false;
+
+        this.preloadSheets();
+      }
+
+      preloadSheets() {
+        let loaded = 0;
+        const total = Object.keys(this.sheets).length;
+        for (const [key, conf] of Object.entries(this.sheets)) {
+          const img = new Image();
+          img.src = conf.src;
+          img.onload = () => {
+            loaded++;
+            if (loaded === total) {
+              this.start();
+            }
+          };
+          this.images[key] = img;
+        }
+      }
+
+      start() {
+        this.playState('idle');
+        this.setupAutoBlink();
+      }
+
+      playState(state, onComplete = null) {
+        if (this.isVanished && state !== 'fly_away') {
+          return;
+        }
+
+        this.currentState = state;
+        this.currentFrame = 0;
+        if (this.timer) clearInterval(this.timer);
+
+        const conf = this.sheets[state];
+        const img = this.images[state];
+        const interval = 1000 / conf.fps;
+
+        this.timer = setInterval(() => {
+          this.ctx.clearRect(0, 0, 280, 300);
+          this.ctx.drawImage(
+            img,
+            this.currentFrame * 280, 0, 280, 300,
+            0, 0, 280, 300
+          );
+
+          this.currentFrame++;
+          if (this.currentFrame >= conf.count) {
+            if (conf.loop) {
+              this.currentFrame = 0;
+            } else {
+              clearInterval(this.timer);
+              if (onComplete) onComplete();
+              else this.playState('idle');
+            }
+          }
+        }, interval);
+      }
+
+      setupAutoBlink() {
+        if (this.blinkInterval) clearInterval(this.blinkInterval);
+        this.blinkInterval = setInterval(() => {
+          if (this.currentState === 'idle' && !this.isVanished) {
+            this.blink();
+          }
+        }, 5000 + Math.random() * 4000);
+      }
+
+      blink() {
+        if (this.isVanished) return;
+        this.playState('blink', () => {
+          this.playState('idle');
+        });
+      }
+
+      talk(message = "Olá! O que você deseja?") {
+        if (this.isVanished) return;
+
+        // Mostra balão
+        this.bubble.innerText = message;
+        this.bubble.classList.add('visible');
+        if (this.speechTimeout) clearTimeout(this.speechTimeout);
+
+        this.playState('talk');
+
+        this.speechTimeout = setTimeout(() => {
+          this.bubble.classList.remove('visible');
+          if (this.currentState === 'talk') {
+            this.playState('idle');
+          }
+        }, 3000);
+      }
+
+      idle() {
+        if (this.isVanished) return;
+        this.bubble.classList.remove('visible');
+        this.playState('idle');
+      }
+
+      flyAway() {
+        if (this.isVanished) return;
+        this.bubble.innerText = "Adeus! Nos vemos em breve! 🔥✨";
+        this.bubble.classList.add('visible');
+
+        setTimeout(() => {
+          this.bubble.classList.remove('visible');
+          this.playState('fly_away', () => {
+            this.isVanished = true;
+            this.ctx.clearRect(0, 0, 280, 300);
+          });
+        }, 800);
+      }
+
+      summon() {
+        this.isVanished = false;
+        this.playState('idle');
+        this.talk("Voltei das cinzas com força renovada! 🔥");
+      }
+    }
+
+    const pet = new PhoenixPetWidget();
+
+    function toggleBackground(mode) {
+      document.body.className = mode;
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      event.target.classList.add('active');
+      document.getElementById('tab-' + tabId).classList.add('active');
+    }
+
+    // Carregar JSON display
+    fetch('animations.json')
+      .then(res => res.text())
+      .then(data => {
+        document.getElementById('json-display').innerText = data;
+      })
+      .catch(err => {
+        document.getElementById('json-display').innerText = "// JSON disponível no arquivo animations.json";
+      });
+  </script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+{
+  "name": "phoenix_mascot_pet",
+  "author": "Antigravity Visual Expert",
+  "canvasDimensions": {
+    "frameWidth": 280,
+    "frameHeight": 300
+  },
+  "spritesheets": {
+    "idle": {
+      "file": "sheets/phoenix_idle_sheet.png",
+      "frameCount": 6,
+      "frameWidth": 280,
+      "frameHeight": 300,
+      "totalWidth": 1680,
+      "totalHeight": 300,
+      "fps": 8,
+      "loop": true,
+      "description": "Ciclo suave de respiração, flutuação e brasas orbitando."
+    },
+    "blink": {
+      "file": "sheets/phoenix_blink_sheet.png",
+      "frameCount": 4,
+      "frameWidth": 280,
+      "frameHeight": 300,
+      "totalWidth": 1120,
+      "totalHeight": 300,
+      "fps": 10,
+      "loop": false,
+      "description": "Piscada expressiva (olho aberto -> meio-fechado -> fechado -> reabertura)."
+    },
+    "talk": {
+      "file": "sheets/phoenix_talk_sheet.png",
+      "frameCount": 6,
+      "frameWidth": 280,
+      "frameHeight": 300,
+      "totalWidth": 1680,
+      "totalHeight": 300,
+      "fps": 10,
+      "loop": true,
+      "description": "Articulação de bico aberta/fechada sincronizada com falas ou diálogos."
+    },
+    "fly_away": {
+      "file": "sheets/phoenix_fly_away_sheet.png",
+      "frameCount": 12,
+      "frameWidth": 280,
+      "frameHeight": 300,
+      "totalWidth": 3360,
+      "totalHeight": 300,
+      "fps": 10,
+      "loop": false,
+      "description": "Agachamento de impulsão, decolagem com asas flamejantes, redução de perspectiva ao fundo e desaparecimento total."
+    },
+    "all_in_one": {
+      "file": "sheets/phoenix_all_in_one_sheet.png",
+      "columns": 12,
+      "rows": 4,
+      "frameWidth": 280,
+      "frameHeight": 300,
+      "totalWidth": 3360,
+      "totalHeight": 1200,
+      "rowMapping": {
+        "0": "idle (6 frames)",
+        "1": "blink (4 frames)",
+        "2": "talk (6 frames)",
+        "3": "fly_away (12 frames)"
+      }
+    }
+  }
+}

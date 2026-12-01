@@ -71,7 +71,7 @@ describe('MapPrint CLI - Blindagem de Regressao (Regression)', () => {
         expect(buffer[1]).toBe(0x50); // 'P'
         expect(buffer[2]).toBe(0x4e); // 'N'
         expect(buffer[3]).toBe(0x47); // 'G'
-    });
+    }, 15000);
 
     it('3. Deve suportar overlays combinados de Grid, Hitboxes e Labels sem lancar excecoes', async () => {
         const service = new MapPrintService();

@@ -143,6 +143,14 @@ impl PlatformGraphicsProfile {
 
     #[cfg(target_os = "windows")]
     fn apply_windows_graphics_policy(&self, _config: &LogConfig) {
+        if std::env::args().any(|arg| arg.starts_with("--remote-debugging-port=")) {
+            if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+                std::env::set_var(
+                    "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                    "--remote-debugging-port=9222 --remote-allow-origins=*",
+                );
+            }
+        }
         eprintln!(
             "\x1b[1;32m[Platform/{}-{}] Ambiente WebView2 DirectComposition ativo.\x1b[0m",
             self.os, self.arch

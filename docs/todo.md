@@ -2,6 +2,23 @@
 
 ## Issues
 
+- [ ] Erros Críticos de Produção & Estabilidade (#14)
+    descrição: - [ ] Tá abrindo console nos processos do ollama
+    - [ ] Tá abrindo console nos processos do ollama (suprimir janelas de terminal/cmd no spawn dos sidecars)
+    - [ ] Morreu e reiniciou carrega infinito por causa do ollama (timeout/fallback assíncrono no boot/reboot)
+    - [X] Jogo tá demorando para fechar (graceful shutdown travando ou sockets/workers zumbis pendentes)
+    - [ ] O touchpad as vezes trava e não dá tiro de verdade com a arma (perda de pointer/mouse state no gateway de input)
+    - [X] Npc não responde... Parece que deu F no ollama/Panteão (circuit breaker e fallback cognitivo offline)
+    - [ ] FPS fica muito alto, aí parece que o roll fica muito maior do que deveria (desacoplar física do framerate / deltaTime clamping estrito)
+
+- [ ] Melhorias de UX, Configurações e Acessibilidade (#15)
+    descrição: - [ ] Menu de alterar os keybinds no pause e no main menu
+    - [ ] Menu de alterar os keybinds no pause e no main menu
+    - [ ] Suporte a controle (gamepad API nativa e mapeamento de botões)
+    - [ ] Mago: trigger rápido em círculo (radial spell wheel / quick trigger) para quem não tem numpad ou está usando controle
+    - [ ] Opção de escala de GUI e FOV (zoom da câmera/viewport) nas opções do jogo
+    - [ ] Redesign do menu select nativo do navegador no ESC do jogo (remover dropdown branco feio por select estilizado glassmorphism)
+
 - [X] Interface geral (#13)
     descrição: - [X] Seleção de broches
     - [X] Seleção de broches
@@ -101,6 +118,21 @@
 - [X] Sistema de Vida (HP) e "Hitbox" (ser atingido) e xp dropado.
 
 - [ ] Precisa de keybinds para f12, para no menu alterar as tabs
+
+### ⚠️ Erros de Produção (Prioridade Alta)
+- [ ] Tá abrindo console nos processos do Ollama (suprimir janelas de terminal/cmd no spawn dos sidecars).
+- [ ] Morreu e reiniciou carrega infinito por causa do Ollama (adicionar timeout rigoroso, fallback offline resiliente).
+- [ ] Jogo tá demorando para fechar (otimizar o graceful shutdown, desalocar workers e fechar processos filhos sem travar).
+- [ ] O touchpad às vezes trava e não dá tiro de verdade com a arma (mitigar perda de eventos de pointer/mouseup/touchend no gateway de input).
+- [ ] NPC não responde... Parece que deu F no Ollama/Panteão (circuit breaker e fallback cognitivo para continuar gameplay mesmo com backend IA off).
+- [ ] FPS fica muito alto, aí o roll parece ficar muito maior do que deveria (clamp estrito de deltaTime na física de movimento e roll desacoplado de framerate excessivo).
+
+### 🎮 Novos Requisitos de UX, Controles e Interface
+- [ ] Menu de alterar os keybinds no pause e no main menu (redefinição de teclas in-game).
+- [ ] Suporte a controle (Gamepad API completa com mapeamento de analógicos, botões de ação e gatilhos).
+- [ ] Mago: trigger rápido em círculo (radial spell wheel / menu radial) para quem não tem numpad ou está jogando no controle.
+- [ ] Opção de escala de GUI e FOV (zoom do viewport/câmera) nas configurações de vídeo do jogo.
+- [ ] Redesign estilizado do menu select no ESC do jogo (substituir o dropdown padrão branco nativo por componente glassmorphism consistente com a paleta V2).
 
 ## REQUISITOS - Organização
 

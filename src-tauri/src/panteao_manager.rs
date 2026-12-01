@@ -64,7 +64,8 @@ pub fn spawn_panteao_sidecar(app: &AppHandle, jcm_file: &str, port: u16, entitie
     match shell.sidecar("panteao-engine") {
         Ok(command) => {
             match command.args([jcm_file, "--port", &port.to_string()]).current_dir(entities_path).spawn() {
-                Ok((mut rx, _child)) => {
+                Ok((mut rx, child)) => {
+                    crate::process_manager::register_child("panteao-engine", child);
                     tauri::async_runtime::spawn(async move {
                         while let Some(event) = rx.recv().await {
                             let config = log_config::get_config();

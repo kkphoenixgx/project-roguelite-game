@@ -1,0 +1,44 @@
+# docker/docker-compose.windows-vm.yml
+#
+# Ambiente Virtualizado Real Windows 11 com KVM para Teste Blackbox E2E de Executável (.exe)
+# Utiliza dockurr/windows com aceleração nativa via /dev/kvm e VirtIO.
+#
+# Para subir:
+#   npm run windows:vm:up
+# Para assistir a tela do jogo em tempo real no seu navegador:
+#   http://localhost:8006
+#
+services:
+  windows-e2e-runner:
+    image: dockurr/windows:latest
+    container_name: windows-e2e-runner
+    environment:
+      # Versão oficial do Windows (tiny11 ou 11 para execução leve e rápida)
+      VERSION: "tiny11"
+      RAM_SIZE: "6G"
+      CPU_CORES: "4"
+      DISK_SIZE: "32G"
+      # Habilita OpenSSH nativo no Windows da VM para controle pelo orquestrador Linux
+      SSH: "Y"
+      USER: "qa"
+      PASSWORD: "qapassword123"
+    devices:
+      - /dev/kvm
+    cap_add:
+      - NET_ADMIN
+    ports:
+      # Web Viewer (noVNC / RDP web para assistir os testes ao vivo no navegador)
+      - "8006:8006"
+      # Porta CDP (Chrome DevTools Protocol) da WebView2 do Tauri
+      - "9222:9222"
+      # OpenSSH do Windows (para executar comandos Win32 e gerenciar processos)
+      - "2222:22"
+      # RDP nativo (opcional para xfreerdp ou Remmina)
+      - "3389:3389"
+    volumes:
+      # Monta a pasta com o executável compilado do jogo diretamente no C:\storage da VM
+      - ../src-tauri/target/release:/storage/shared:ro
+      # Pasta para salvar logs de execução e capturas de tela do teste
+      - ../test-output/windows-e2e:/storage/output
+    restart: unless-stopped
+    stop_grace_period: 30s

@@ -261,6 +261,8 @@ export interface IGameDomain {
   flushAutoSave?(reason?: string): Promise<void>;
   /** Dispara um gatilho para alterar o estado/sprite de um asset de cenário ou entidade (ex: abrir portão do castelo). */
   triggerAssetState?(payload: TriggerAssetStateDTO): boolean;
+  /** Executa o graceful shutdown do domínio, desalocando workers, timers e serviços. */
+  destroy?(): void;
 }
 
 export interface TriggerAssetStateDTO {

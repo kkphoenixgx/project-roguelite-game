@@ -164,7 +164,8 @@ pub fn spawn_ollama_sidecar(app: &AppHandle, use_proxy: bool, _proxy_script: &st
                 .env("OLLAMA_FLASH_ATTENTION", "1");
 
             match ollama_cmd.spawn() {
-                Ok((mut rx, _child)) => {
+                Ok((mut rx, child)) => {
+                    crate::process_manager::register_child("ollama", child);
                     tauri::async_runtime::spawn(async move {
                         while let Some(event) = rx.recv().await {
                             let config = crate::log_config::get_config();
@@ -304,7 +305,11 @@ pub fn open_mods_folder(app: AppHandle) -> Result<String, String> {
 
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("explorer").arg(&mods_dir).spawn();
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("explorer")
+            .arg(&mods_dir)
+            .creation_flags(0x08000000)
+            .spawn();
     }
 
     #[cfg(target_os = "macos")]
@@ -351,7 +356,14 @@ pub async fn search_ollama_models(query: String) -> Result<Vec<OllamaCatalogMode
 }
 
 fn fetch_url_html(url: &str) -> Result<String, String> {
-    if let Ok(output) = std::process::Command::new("curl")
+    #[cfg(target_os = "windows")]
+    use std::os::windows::process::CommandExt;
+
+    let mut curl_cmd = std::process::Command::new("curl");
+    #[cfg(target_os = "windows")]
+    curl_cmd.creation_flags(0x08000000);
+
+    if let Ok(output) = curl_cmd
         .args(["-4", "-sL", "-A", "Mozilla/5.0 (X11; Linux x86_64)", "--connect-timeout", "6", url])
         .output()
     {

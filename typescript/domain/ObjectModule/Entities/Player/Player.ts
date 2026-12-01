@@ -24,6 +24,9 @@ export default class Player extends Entity implements IPlayer {
   private movementSinceLastUpdate: boolean = false;
   private isDashing: boolean = false;
   private dashTimeRemaining: number = 0;
+  private dashCooldownRemaining: number = 0;
+  private dashDirection: Vector2D = new Vector2D(0, 0);
+  private readonly dashSpeed: number = 180; // 180 px/s (equivalente a 3px por frame a 60 FPS, desacoplado de framerate)
 
   public inventory: PlayerInventory;
   public equipmentManager: PlayerEquipment;
@@ -98,6 +101,9 @@ export default class Player extends Entity implements IPlayer {
   }
   public resetDashCooldown(): void {
     this.isDashing = false;
+    this.dashTimeRemaining = 0;
+    this.dashCooldownRemaining = 0;
+    this.dashDirection.resetMut();
     this.accelerator.resetMut();
   }
   public resetRun(): void {
@@ -141,6 +147,8 @@ export default class Player extends Entity implements IPlayer {
     this.state = 'idle';
     this.movementSinceLastUpdate = false;
     this.isDashing = false;
+    this.dashTimeRemaining = 0;
+    this.dashCooldownRemaining = 0;
     this.direction.resetMut();
     this.velocity.resetMut();
     this.accelerator.resetMut();
@@ -159,6 +167,8 @@ export default class Player extends Entity implements IPlayer {
     this.state = 'idle';
     this.movementSinceLastUpdate = false;
     this.isDashing = false;
+    this.dashTimeRemaining = 0;
+    this.dashCooldownRemaining = 0;
     this.direction.resetMut();
     this.velocity.resetMut();
     this.accelerator.resetMut();
@@ -396,27 +406,14 @@ export default class Player extends Entity implements IPlayer {
       // Suporte aos 8 lados de rolagem: ângulo em radianos do vetor de deslocamento
       this.rotation = Math.atan2(dashDir.y, dashDir.x);
 
+      this.dashDirection.x = dashDir.x;
+      this.dashDirection.y = dashDir.y;
       this.accelerator.resetMut();
-      this.accelerator.addMut(dashDir).multiplyMut(3);
       this.isDashing = true;
       this.dashTimeRemaining = 0.30; // 300ms de duração física e animação do dash
+      this.dashCooldownRemaining = 1.00; // 1000ms de cooldown total governado deterministicamente por deltaTime
       this.state = 'roll';
       this.movementSinceLastUpdate = true;
-
-      setTimeout(() => {
-        if (this.dashTimeRemaining > 0) {
-          this.dashTimeRemaining = 0;
-          this.accelerator.resetMut();
-          this.rotation = 0;
-          if (this.state === 'roll' || this.state === 'dodge') {
-            this.state = (this.direction.x !== 0 || this.direction.y !== 0) ? 'walking' : 'idle';
-          }
-        }
-      }, 300);
-
-      setTimeout(() => { 
-        this.isDashing = false; 
-      }, 1000);
 
       this.classManager.broochManager.onDash();
     }
@@ -425,15 +422,38 @@ export default class Player extends Entity implements IPlayer {
   public override move( deltaTime: number): void {
     if (this.state === 'dead' || this.attributes.hp <= 0) return;
 
+    // Clamp estrito de deltaTime na física de movimento (Zero-GC, blindagem contra NaN e valores negativos)
+    const safeDeltaTime = (Number.isFinite(deltaTime) && deltaTime > 0) ? deltaTime : 0;
+
+    let dashDisplacementX = 0;
+    let dashDisplacementY = 0;
+
     if (this.dashTimeRemaining > 0) {
-      this.dashTimeRemaining -= deltaTime;
-      if (this.dashTimeRemaining <= 0) {
+      // Consome estritamente o tempo decorrido sem extrapolar a duração total do roll
+      const dtForDash = Math.min(this.dashTimeRemaining, safeDeltaTime);
+      this.dashTimeRemaining -= safeDeltaTime;
+
+      // Deslocamento contínuo em pixels/s desacoplado de framerate excessivo (ex: 144Hz, 240Hz, 1000 FPS)
+      const dashDisplacement = this.dashSpeed * dtForDash;
+      dashDisplacementX = this.dashDirection.x * dashDisplacement;
+      dashDisplacementY = this.dashDirection.y * dashDisplacement;
+
+      if (this.dashTimeRemaining <= 0.0001) {
         this.dashTimeRemaining = 0;
+        this.dashDirection.resetMut();
         this.accelerator.resetMut();
         this.rotation = 0;
         if (this.state === 'roll' || this.state === 'dodge') {
           this.state = (this.direction.x !== 0 || this.direction.y !== 0) ? 'walking' : 'idle';
         }
+      }
+    }
+
+    if (this.dashCooldownRemaining > 0) {
+      this.dashCooldownRemaining -= safeDeltaTime;
+      if (this.dashCooldownRemaining <= 0.0001) {
+        this.dashCooldownRemaining = 0;
+        this.isDashing = false;
       }
     }
 
@@ -445,7 +465,7 @@ export default class Player extends Entity implements IPlayer {
       this.movementSinceLastUpdate = true;
     }
 
-    const displacement = this.attributes.speed * this.currentSpeedModifier * deltaTime;
+    const displacement = this.attributes.speed * this.currentSpeedModifier * safeDeltaTime;
     this.currentSpeedModifier = 1; 
     
     if (this.direction.x !== 0 || this.direction.y !== 0) {
@@ -458,7 +478,14 @@ export default class Player extends Entity implements IPlayer {
 
     this.velocity.x = this.direction.x;
     this.velocity.y = this.direction.y;
-    this.velocity.normalizeMut().multiplyMut(displacement).addMut(this.accelerator);
+    this.velocity.normalizeMut().multiplyMut(displacement);
+
+    // Soma a componente desacoplada do roll
+    this.velocity.x += dashDisplacementX;
+    this.velocity.y += dashDisplacementY;
+
+    // Soma forças externas (knockbacks)
+    this.velocity.addMut(this.accelerator);
     
     this.updatePosition();
   }

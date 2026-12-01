@@ -67,12 +67,21 @@ pub fn log_crash_everywhere(source: &str, reason: &str, details: &str) {
     // 2. Logger padrão do Tauri (para rpg-roguelite-game.log)
     log::error!("{}", banner);
 
-    // 3. Grava no arquivo crash.log (raiz do projeto e src-tauri)
-    let candidates = vec![
+    // 3. Grava no arquivo crash.log (raiz do projeto, pasta do executável e src-tauri)
+    let mut candidates = vec![
         PathBuf::from("crash.log"),
+        PathBuf::from("game.log"),
         PathBuf::from("../crash.log"),
+        PathBuf::from("../game.log"),
         PathBuf::from("src-tauri/crash.log"),
     ];
+
+    if let Ok(exe_path) = std::env::current_exe() {
+        if let Some(parent) = exe_path.parent() {
+            candidates.push(parent.join("crash.log"));
+            candidates.push(parent.join("game.log"));
+        }
+    }
 
     for path in candidates {
         if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(&path) {
@@ -93,9 +102,11 @@ pub fn log_crash_everywhere(source: &str, reason: &str, details: &str) {
 
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
         let msg = format!("RPG Roguelite encontrou um erro crítico!\n\nOrigem: {}\nMotivo: {}\n\nVerifique o arquivo crash.log para detalhes.", source, reason);
         let _ = std::process::Command::new("cmd")
             .args(["/C", &format!("mshta vbscript:msgbox(\"{}\",16,\"💥 Crash Detectado\")(window.close)", msg.replace('"', "'"))])
+            .creation_flags(0x08000000)
             .spawn();
     }
 

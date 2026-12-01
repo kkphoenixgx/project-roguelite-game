@@ -4,6 +4,7 @@
 import type { ILogger, LogChannel } from "../../../domain/ports/ILogger"; 
 import { Telemetry } from "../../../tests/Telemetry"; 
 import { TelemetryAdapter } from "../../TelemetryAdapter/TelemetryAdapterSingleton";
+import { sendToTauri } from "./CrashHandler";
 
 /**
  * @class Logger
@@ -31,6 +32,7 @@ class Logger implements ILogger {
       try {
         TelemetryAdapter.getInstance().captureLog(logMessage);
       } catch (e) {}
+      sendToTauri(channel, 'info', message).catch(() => {});
       this.traceEnabledChannels.has(channel) ? console.trace(logMessage, ...data) : console.log(logMessage, ...data);
     }
   }

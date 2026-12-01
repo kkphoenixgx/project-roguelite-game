@@ -844,82 +844,107 @@ export default class MainMenuGui {
         }, 2500);
 
         if (sonharBtn && cloudTransition) {
-            const hideLoadingScreen = () => {
-                logger.log('init', 'Sinal de IA Pronta recebido. Escondendo tela de loading.');
+            const hideLoadingScreen = (reason: string = 'Sinal de IA/Jogo pronto recebido') => {
+                logger.log('init', `${reason}. Escondendo tela de loading.`);
                 clearInterval(phraseInterval);
                 if (loadingScreen) {
                     loadingScreen.style.opacity = '0';
-                    setTimeout(() => loadingScreen.style.display = 'none', 800);
+                    setTimeout(() => loadingScreen.style.display = 'none', 500);
                 }
                 this.unlockSonharBtn();
             };
 
             if ((window as any).__TAURI_INTERNALS__) {
-                let isChecking = false;
-                const checkAndWarmup = async () => {
-                    if (isChecking) return;
-                    isChecking = true;
-                    
-                    try {
-                        this.currentModel = await invoke('get_active_model');
-                    } catch (e) {}
+                // Caso o jogador tenha morrido e reiniciado, se o modelo já foi aquecido com sucesso
+                // nesta sessão do executável, não re-bloqueia a jogabilidade na tela de loading!
+                if (sessionStorage.getItem('ollama_warmed_up') === 'true') {
+                    logger.log('init', '[MainMenu] Modelo já aquecido em sessão anterior. Liberando inicialização imediata pós-morte/reload.');
+                    hideLoadingScreen('Sessão pré-aquecida');
+                } else {
+                    let isChecking = false;
+                    let pollAttempts = 0;
+                    const maxPollAttempts = 3;
 
-                    if (!this.currentModel) {
-                        this.forceSetupModel();
-                        return;
-                    }
+                    const checkAndWarmup = async () => {
+                        if (isChecking) return;
+                        isChecking = true;
+                        
+                        try {
+                            this.currentModel = await invoke('get_active_model');
+                        } catch (e) {}
 
-                    const health = await checkOllamaHealth(this.currentModel);
-                    if (health.hasTargetModel) {
-                        logger.log('init', `[Warmup] Iniciando warmup com modelo ${this.currentModel}...`);
-                        if (techLog) techLog.textContent = `Aguardando ${this.currentModel} confirmar o seu papel...`;
-                        const isWarm = await warmupOllamaModel(this.currentModel);
-                        logger.log('init', `[Warmup] Resultado do warmup: ${isWarm}`);
-                        if (techLog) techLog.textContent = 'Modelo quente e pronto!';
-                        hideLoadingScreen();
-                    } else if (health.online && !health.hasTargetModel) {
-                        if (techLog) techLog.textContent = 'Modelo ausente. Configure no Sistema.';
-                        logger.log('init', '[Warmup] Modelo alvo não encontrado. Redirecionando...');
-                        this.forceSetupModel();
-                    } else {
-                        // Not online yet, unlock check
-                        isChecking = false;
-                    }
-                };
+                        if (!this.currentModel) {
+                            // Se não há modelo configurado, libera a tela e direciona para configuração sem travar em loading
+                            hideLoadingScreen('Nenhum modelo configurado');
+                            this.forceSetupModel();
+                            return;
+                        }
 
-                const pollInterval = setInterval(async () => {
-                    const health = await checkOllamaHealth();
-                    if (health.online) {
+                        // Timeout estrito de 2500ms para o health check
+                        const health = await checkOllamaHealth(this.currentModel, 2500);
+                        if (health.hasTargetModel) {
+                            logger.log('init', `[Warmup] Iniciando warmup com modelo ${this.currentModel}...`);
+                            if (techLog) techLog.textContent = `Aguardando ${this.currentModel} confirmar o seu papel...`;
+                            
+                            // Timeout estrito de 3500ms para warmup não-bloqueante
+                            const isWarm = await warmupOllamaModel(this.currentModel, 3500);
+                            sessionStorage.setItem('ollama_warmed_up', 'true');
+                            logger.log('init', `[Warmup] Resultado do warmup: ${isWarm}`);
+                            if (techLog) techLog.textContent = isWarm ? 'Modelo quente e pronto!' : 'Modo resiliente pronto!';
+                            hideLoadingScreen('Modelo aquecido');
+                        } else if (health.online && !health.hasTargetModel) {
+                            logger.log('init', '[Warmup] Modelo alvo não encontrado. Ativando modo offline resiliente.');
+                            if (techLog) techLog.textContent = 'Modelo ausente. Modo offline ativo.';
+                            hideLoadingScreen('Modelo ausente - Fallback offline');
+                        } else {
+                            // Ollama offline ou inacessível no timeout: fallback offline resiliente imediato
+                            logger.log('init', '[Ollama Fallback] Daemon offline ou inacessível. Liberando jogo em modo offline resiliente.');
+                            if (techLog) techLog.textContent = 'Modo Offline (Sem IA) pronto.';
+                            hideLoadingScreen('Fallback offline resiliente');
+                        }
+                    };
+
+                    const pollInterval = setInterval(async () => {
+                        pollAttempts++;
+                        const health = await checkOllamaHealth('', 2000);
+                        if (health.online) {
+                            clearInterval(pollInterval);
+                            sessionStorage.setItem('ollama_ready', 'true');
+                            await checkAndWarmup();
+                        } else if (pollAttempts >= maxPollAttempts) {
+                            clearInterval(pollInterval);
+                            logger.log('init', `[Ollama Fallback] Limite de tentativas atingido (${pollAttempts}). Ativando modo offline.`);
+                            hideLoadingScreen('Limite de checagem do Ollama atingido');
+                        }
+                    }, 1200);
+
+                    if (sessionStorage.getItem('ollama_ready') === 'true') {
                         clearInterval(pollInterval);
+                        checkAndWarmup();
+                    }
+                    
+                    listen<string>('loading-progress', (event: any) => {
+                        if (techLog) techLog.textContent = event.payload;
+                    });
+
+                    listen('ollama-ready', async () => {
                         sessionStorage.setItem('ollama_ready', 'true');
+                        clearInterval(pollInterval);
+                        if (techLog) techLog.textContent = 'Ollama online. Verificando modelo ativo...';
                         await checkAndWarmup();
-                    }
-                }, 1500);
+                    });
 
-                if (sessionStorage.getItem('ollama_ready') === 'true') {
-                    clearInterval(pollInterval);
-                    checkAndWarmup();
+                    // Watchdog de segurança estrito: no máximo 4s (em vez de 15s)
+                    setTimeout(() => {
+                        const isStillVisible = loadingScreen && loadingScreen.style.display !== 'none';
+                        if (isStillVisible) {
+                            logger.log('init', '[Loading Watchdog] Limite de segurança de 4s atingido. Forçando liberação do jogo.');
+                            sessionStorage.setItem('ollama_ready', 'true');
+                            clearInterval(pollInterval);
+                            hideLoadingScreen('Watchdog de 4s');
+                        }
+                    }, 4000);
                 }
-                
-                listen<string>('loading-progress', (event: any) => {
-                    if (techLog) techLog.textContent = event.payload;
-                });
-
-                listen('ollama-ready', async () => {
-                    sessionStorage.setItem('ollama_ready', 'true');
-                    clearInterval(pollInterval);
-                    if (techLog) techLog.textContent = 'Ollama online. Verificando modelo ativo...';
-                    await checkAndWarmup();
-                });
-
-                setTimeout(() => {
-                    if (sessionStorage.getItem('ollama_ready') !== 'true') {
-                        logger.log('init', 'Timeout esperando backend, forçando inicialização.');
-                        sessionStorage.setItem('ollama_ready', 'true');
-                        hideLoadingScreen();
-                        this.unlockSonharBtn();
-                    }
-                }, 15000); // 15s para dar tempo do warmup
             } else {
                 clearInterval(phraseInterval);
                 if (loadingScreen) loadingScreen.style.display = 'none';

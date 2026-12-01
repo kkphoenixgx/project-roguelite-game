@@ -70,7 +70,7 @@ export default class DomainFacade implements IGameDomain {
     }
   ) {
     this.config = config;
-    this.logger = logger;
+    this.logger = (logger && typeof logger.log === 'function') ? logger : { log: () => {} };
     this.logger.log('init', 'DomainFacade instantiated.');
 
     this.objectManager = new ObjectElementManager(this.eventManager, this.collisionService, this.telemetryPort);
@@ -156,9 +156,11 @@ export default class DomainFacade implements IGameDomain {
 
   /** Fase de Update (Lógica): Avança o estado de todas as entidades do domínio. Chamado a cada frame pelo Adapter. @param deltaTime O tempo em segundos decorrido desde o último frame. */
   public update(deltaTime: number): void {
-    // Limita o deltaTime a um valor máximo razoável (ex: 1/30 de segundo)
-    // para evitar "saltos" de física se o jogo engasgar.
-    const clampedDeltaTime = Math.min(deltaTime, 1 / 30);
+    // Clamp estrito de deltaTime na física de movimento:
+    // Sanitiza valores não finitos ou negativos e limita a um teto seguro (1/30s)
+    // para evitar "saltos" ou túneis de física caso o jogo engasgue.
+    const safeDelta = (Number.isFinite(deltaTime) && deltaTime > 0) ? deltaTime : 0;
+    const clampedDeltaTime = Math.min(safeDelta, 1 / 30);
 
     this.logger.log('update-cycles', 'Update cycle started (deltaTime:)', clampedDeltaTime);
 
@@ -186,20 +188,25 @@ export default class DomainFacade implements IGameDomain {
 
   /** Fase de Inicialização: Cria as instâncias das entidades de domínio e orquestra a montagem do cenário. */
   private warmUpLLM(): void {
-      this.logger.log('domain', 'Iniciando warm-up do modelo qwen2.5:0.5b...');
-      fetch('http://127.0.0.1:11434/api/generate', {
+      const activeModel = (this.config as any)?.activeLlmModel || "qwen2.5:0.5b";
+      this.logger.log('domain', `Iniciando warm-up do modelo ${activeModel}...`);
+      const reqInit: RequestInit = {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-              model: "qwen2.5:0.5b",
+              model: activeModel,
               prompt: "A",
               stream: false,
               options: { num_predict: 1 }
           })
-      }).then(() => {
+      };
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+          reqInit.signal = AbortSignal.timeout(2000);
+      }
+      fetch('http://127.0.0.1:11434/api/generate', reqInit).then(() => {
           this.logger.log('domain', 'Warm-up do LLM concluído com sucesso!');
       }).catch(err => {
-          this.logger.log('error', `Falha no warm-up do LLM: ${err}`);
+          this.logger.log('domain', `Warm-up do LLM offline ou ignorado (resiliente): ${err}`);
       });
   }
 
@@ -696,5 +703,19 @@ export default class DomainFacade implements IGameDomain {
 
   public triggerAssetState(payload: import("./ports/domain-contracts").TriggerAssetStateDTO): boolean {
     return this.objectManager.handleTriggerAssetState(payload);
+  }
+
+  /**
+   * Executa o graceful shutdown do domínio, desalocando o worker de colisão,
+   * cancelando temporizadores do auto-save e liberando recursos.
+   */
+  public destroy(): void {
+    if (this.autoSaveService && typeof this.autoSaveService.destroy === 'function') {
+      this.autoSaveService.destroy();
+    }
+    if (this.collisionService && typeof this.collisionService.destroy === 'function') {
+      this.collisionService.destroy();
+    }
+    this.logger.log('domain', '[DomainFacade] Graceful shutdown concluído. Recursos liberados.');
   }
 }

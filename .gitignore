@@ -48,6 +48,10 @@ JaCaMo/npcs-athena/doc/athena/
 *.class
 *.jar
 
+# Docker Test Output
+docker/test-output/
+
+
 typescript/domain/ObjectModule/Entities/.project.mas2j
 typescript/domain/ObjectModule/Entities/talaria.asl
 
@@ -57,5 +61,8 @@ reports/
 stryker.log
 
 # Storybook
-
 storybook-static/
+
+# QEMU Windows VM Virtual Disks & E2E Test Outputs
+qemu-windows-vm/
+test-output/windows-e2e/

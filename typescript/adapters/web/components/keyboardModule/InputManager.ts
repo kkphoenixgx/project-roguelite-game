@@ -50,6 +50,26 @@ export class InputManager {
   public mouseLastCoordinates: { x: number, y: number } = { x: 0, y: 0 }
   public clickActions: Set<action> = new Set(["leftClick", "scrollClick", "rightClick"])
 
+  // Handlers vinculados para desregistro seguro (Clean Teardown / destroy)
+  private boundKeyDown = this.handleKeyDown.bind(this);
+  private boundKeyUp = this.handleKeyUp.bind(this);
+  private boundMouseDown = this.handleMouseDown.bind(this);
+  private boundMouseUp = this.handleMouseUp.bind(this);
+  private boundMouseMove = this.handleClick.bind(this);
+  private boundContextMenu = this.handleRightClick.bind(this);
+  private boundBeforeUnload = this.handleBeforeUnload.bind(this);
+  private boundBlur = this.handleBlur.bind(this);
+  private boundMouseOut = this.handleMouseOut.bind(this);
+  private boundMouseLeave = this.handleMouseLeave.bind(this);
+  private boundPointerDown = this.handlePointerDown.bind(this);
+  private boundPointerUp = this.handlePointerUp.bind(this);
+  private boundPointerCancel = this.handlePointerCancel.bind(this);
+  private boundPointerMove = this.handlePointerMove.bind(this);
+  private boundTouchStart = this.handleTouchStart.bind(this);
+  private boundTouchEnd = this.handleTouchEnd.bind(this);
+  private boundTouchCancel = this.handleTouchCancel.bind(this);
+  private boundVisibilityChange = this.handleVisibilityChange.bind(this);
+
   /** @constructor Carrega o mapa de teclas a partir da configuração e anexa os listeners de evento. */
   constructor() {
     this.loadKeyMap();
@@ -75,6 +95,21 @@ export class InputManager {
       }
     }
     return false;
+  }
+
+  /** Limpa de justPressedKeys todas as teclas que já foram liberadas fisicamente após o frame de interação. */
+  public clearReleasedJustPressed(): void {
+    for (const key of this.justPressedKeys) {
+      if (!this.pressedKeys.has(key)) {
+        this.justPressedKeys.delete(key);
+      }
+    }
+  }
+
+  /** Limpa todos os botões e teclas pressionados (útil em blur, troca de foco e perda de visibilidade). */
+  public clearPressedKeys(): void {
+    this.pressedKeys.clear();
+    this.justPressedKeys.clear();
   }
 
   /** Remapeia uma ação de jogo para uma nova tecla, atualizando os mapas internos. @param action A ação a ser remapeada. @param newKey A nova tecla a ser associada à ação. */
@@ -122,17 +157,80 @@ export class InputManager {
     if (!this.actionMap.has('slot_8')) this.setKeyForAction('slot_8', '8');
   }
 
-  /** Anexa os listeners de evento de teclado à janela do navegador. @private */
+  /** Mapeia códigos de botão do mouse/pointer para identificadores de tecla internos. */
+  private getButtonKey(button: number): string {
+    switch (button) {
+      case 0:
+        return 'mouse_left';
+      case 1:
+        return 'mouse_middle';
+      case 2:
+        return 'mouse_right';
+      default:
+        return '';
+    }
+  }
+
+  /** Anexa os listeners de evento de teclado, mouse, pointer e touch à janela do navegador. @private */
   private attachEventListeners(): void {
-    window.addEventListener('keydown', this.handleKeyDown.bind(this));
-    window.addEventListener('keyup', this.handleKeyUp.bind(this));
-    window.addEventListener('mousedown', this.handleMouseDown.bind(this));
-    window.addEventListener('mouseup', this.handleMouseUp.bind(this));
-    window.addEventListener('mousemove', this.handleClick.bind(this))
-    window.addEventListener('contextmenu', this.handleRightClick.bind(this))
-    window.addEventListener('beforeunload', this.handleBeforeUnload.bind(this));
-    window.addEventListener('blur', this.handleBlur.bind(this));
-    window.addEventListener('mouseout', this.handleMouseOut.bind(this));
+    if (typeof window === 'undefined') return;
+
+    window.addEventListener('keydown', this.boundKeyDown);
+    window.addEventListener('keyup', this.boundKeyUp);
+    window.addEventListener('mousedown', this.boundMouseDown);
+    window.addEventListener('mouseup', this.boundMouseUp);
+    window.addEventListener('mousemove', this.boundMouseMove);
+    window.addEventListener('contextmenu', this.boundContextMenu);
+    window.addEventListener('beforeunload', this.boundBeforeUnload);
+    window.addEventListener('blur', this.boundBlur);
+    window.addEventListener('mouseout', this.boundMouseOut);
+    window.addEventListener('mouseleave', this.boundMouseLeave);
+
+    // Suporte e resiliência a Touchpad, Stylus e Gestos modernos via Pointer Events
+    window.addEventListener('pointerdown', this.boundPointerDown);
+    window.addEventListener('pointerup', this.boundPointerUp);
+    window.addEventListener('pointercancel', this.boundPointerCancel);
+    window.addEventListener('pointermove', this.boundPointerMove);
+
+    // Fallback para dispositivos touch
+    window.addEventListener('touchstart', this.boundTouchStart, { passive: false });
+    window.addEventListener('touchend', this.boundTouchEnd, { passive: false });
+    window.addEventListener('touchcancel', this.boundTouchCancel, { passive: false });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.boundVisibilityChange);
+    }
+  }
+
+  /** Remove todos os listeners registrados e limpa as teclas ativas (Teardown limpo). */
+  public destroy(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('keydown', this.boundKeyDown);
+      window.removeEventListener('keyup', this.boundKeyUp);
+      window.removeEventListener('mousedown', this.boundMouseDown);
+      window.removeEventListener('mouseup', this.boundMouseUp);
+      window.removeEventListener('mousemove', this.boundMouseMove);
+      window.removeEventListener('contextmenu', this.boundContextMenu);
+      window.removeEventListener('beforeunload', this.boundBeforeUnload);
+      window.removeEventListener('blur', this.boundBlur);
+      window.removeEventListener('mouseout', this.boundMouseOut);
+      window.removeEventListener('mouseleave', this.boundMouseLeave);
+
+      window.removeEventListener('pointerdown', this.boundPointerDown);
+      window.removeEventListener('pointerup', this.boundPointerUp);
+      window.removeEventListener('pointercancel', this.boundPointerCancel);
+      window.removeEventListener('pointermove', this.boundPointerMove);
+
+      window.removeEventListener('touchstart', this.boundTouchStart);
+      window.removeEventListener('touchend', this.boundTouchEnd);
+      window.removeEventListener('touchcancel', this.boundTouchCancel);
+    }
+
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.boundVisibilityChange);
+    }
+
+    this.clearPressedKeys();
   }
 
   /** Permite ativar ou desativar o popup de confirmação de saída programaticamente. */
@@ -142,17 +240,29 @@ export class InputManager {
 
   private handleBlur(): void {
     // Quando a janela perde o foco (alt+tab ou clique fora), limpamos as teclas
-    // para evitar que o personagem continue andando sozinho ("sticky keys").
+    // para evitar que o personagem continue andando sozinho ("sticky keys") ou atirando preso.
     logger.log('input', 'Window lost focus. Clearing pressed keys.');
-    this.pressedKeys.clear();
-    this.justPressedKeys.clear();
+    this.clearPressedKeys();
+  }
+
+  private handleVisibilityChange(): void {
+    if (typeof document !== 'undefined' && document.hidden) {
+      logger.log('input', 'Document hidden. Clearing pressed keys.');
+      this.clearPressedKeys();
+    }
+  }
+
+  private handleMouseLeave(): void {
+    logger.log('input', 'Mouse left window view. Clearing pointer pressed keys.');
+    this.pressedKeys.delete('mouse_left');
+    this.pressedKeys.delete('mouse_middle');
+    this.pressedKeys.delete('mouse_right');
   }
 
   private handleMouseOut(e: MouseEvent): void {
     if (!e.relatedTarget) {
       logger.log('input', 'Mouse left the window. Clearing pressed keys.');
-      this.pressedKeys.clear();
-      this.justPressedKeys.clear();
+      this.clearPressedKeys();
     }
   }
 
@@ -162,12 +272,11 @@ export class InputManager {
   }
 
   private handleClick(e: MouseEvent) {
-    this.mouseLastCoordinates.x = e.clientX
-    this.mouseLastCoordinates.y = e.clientY
+    this.mouseLastCoordinates.x = e.clientX;
+    this.mouseLastCoordinates.y = e.clientY;
   }
 
   private handleMouseDown(e: MouseEvent) {
-
     // Força a atualização imediata da mira na hora do clique
     this.mouseLastCoordinates.x = e.clientX;
     this.mouseLastCoordinates.y = e.clientY;
@@ -177,18 +286,8 @@ export class InputManager {
       e.preventDefault();
     }
 
-    let key = ''
-    if (e.button === 0) {
-      key = 'mouse_left'
-    }
-    if (e.button === 1) {
-      key = 'mouse_middle'
-    }
-    if (e.button === 2) {
-      key = 'mouse_right'
-    }
-
-    if (!this.pressedKeys.has(key) && this.keyMap.has(key)) {
+    const key = this.getButtonKey(e.button);
+    if (key && !this.pressedKeys.has(key) && this.keyMap.has(key)) {
       logger.log('input', `Mouse Down: ${key}`);
       this.pressedKeys.add(key);
       this.justPressedKeys.add(key);
@@ -196,26 +295,89 @@ export class InputManager {
   }
 
   private handleMouseUp(e: MouseEvent) {
-    let key = ''
-    if (e.button === 0) {
-      key = 'mouse_left'
+    const key = this.getButtonKey(e.button);
+    if (key) {
+      logger.log('input', `Mouse Up: ${key}`);
+      this.pressedKeys.delete(key);
+      // Mantém justPressedKeys intacto aqui para que taps rápidos (down + up no mesmo tick)
+      // possam ser consumidos com segurança pelo game loop através de consumeAction().
     }
-    if (e.button === 1) {
-      key = 'mouse_middle'
-    }
-    if (e.button === 2) {
-      key = 'mouse_right'
-    }
-
-    logger.log('input', `Mouse Up: ${key}`);
-    this.pressedKeys.delete(key);
-    this.justPressedKeys.delete(key);
   }
 
-  // private handleLeftClick(e: PointerEvent ) {}
+  private handlePointerDown(e: PointerEvent): void {
+    this.mouseLastCoordinates.x = e.clientX;
+    this.mouseLastCoordinates.y = e.clientY;
+
+    if (e.target instanceof HTMLCanvasElement || e.button === 1 || e.button === 2) {
+      e.preventDefault();
+    }
+
+    const key = this.getButtonKey(e.button);
+    if (key && !this.pressedKeys.has(key) && this.keyMap.has(key)) {
+      logger.log('input', `Pointer Down: ${key}`);
+      this.pressedKeys.add(key);
+      this.justPressedKeys.add(key);
+    }
+  }
+
+  private handlePointerUp(e: PointerEvent): void {
+    const key = this.getButtonKey(e.button);
+    if (key) {
+      logger.log('input', `Pointer Up: ${key}`);
+      this.pressedKeys.delete(key);
+      // Mantém justPressedKeys intacto para consumo no frame
+    }
+  }
+
+  private handlePointerCancel(e: PointerEvent): void {
+    // Gestos de touchpad (scroll, pinch, palm rejection) emitem pointercancel.
+    // Libera imediatamente todos os botões e intenções pendentes para garantir que o touchpad nunca trave
+    // e que gestos cancelados pelo sistema operacional não gerem tiros fantasmas.
+    logger.log('input', 'Pointer Cancel: clearing pointer buttons.');
+    this.pressedKeys.delete('mouse_left');
+    this.pressedKeys.delete('mouse_middle');
+    this.pressedKeys.delete('mouse_right');
+    this.justPressedKeys.delete('mouse_left');
+    this.justPressedKeys.delete('mouse_middle');
+    this.justPressedKeys.delete('mouse_right');
+  }
+
+  private handlePointerMove(e: PointerEvent): void {
+    this.mouseLastCoordinates.x = e.clientX;
+    this.mouseLastCoordinates.y = e.clientY;
+  }
+
+  private handleTouchStart(e: TouchEvent): void {
+    if (e.touches && e.touches.length > 0) {
+      const touch = e.touches[0];
+      if (touch) {
+        this.mouseLastCoordinates.x = touch.clientX;
+        this.mouseLastCoordinates.y = touch.clientY;
+      }
+
+      if (!this.pressedKeys.has('mouse_left') && this.keyMap.has('mouse_left')) {
+        logger.log('input', 'Touch Start: mouse_left');
+        this.pressedKeys.add('mouse_left');
+        this.justPressedKeys.add('mouse_left');
+      }
+    }
+  }
+
+  private handleTouchEnd(e: TouchEvent): void {
+    if (!e.touches || e.touches.length === 0) {
+      logger.log('input', 'Touch End: mouse_left');
+      this.pressedKeys.delete('mouse_left');
+    }
+  }
+
+  private handleTouchCancel(e: TouchEvent): void {
+    logger.log('input', 'Touch Cancel: clearing mouse_left');
+    this.pressedKeys.delete('mouse_left');
+    this.justPressedKeys.delete('mouse_left');
+  }
 
   private handleRightClick(e: MouseEvent) {
-    e.preventDefault()
+    e.preventDefault();
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
@@ -256,7 +418,8 @@ export class InputManager {
 
     logger.log('input', `Key Up: ${key}`);
     this.pressedKeys.delete(key);
-    this.justPressedKeys.delete(key);
+    // Não deletamos justPressedKeys imediatamente aqui para permitir que taps ultrarrápidos
+    // de teclado sejam devidamente consumidos pelo loop via consumeAction().
   }
 
   /** Define a tecla para uma ação específica, mantendo os mapas sincronizados.  @param action A ação de jogo.  @param key A tecla a ser associada.  @private */

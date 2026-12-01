@@ -1,0 +1,14 @@
+services:
+  game-test:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: rpg-roguelite-test-container
+    ports:
+      - "8080:8080" # Nginx (Jogo Buildado)
+      - "6080:6080" # noVNC (Visualizador Web da Tela Virtual)
+      - "9222:9222" # CDP (Chrome DevTools Protocol para Agentes de IA)
+    environment:
+      - RESOLUTION=1280x720x24
+    shm_size: "1gb"
+    restart: unless-stopped

@@ -37,13 +37,15 @@ export default class InputGateway {
     if (this.inputManager.isActionActive('shift')) {
       actions.push("shift");
     }
-    if (this.inputManager.isActionActive('mouse_left')) {
+    // Mitigação para Touchpads e Mouses: Garante que taps rápidos (down + up ocorridos entre ticks)
+    // sejam capturados e consumidos com sucesso, sem nunca engolir o disparo da arma ou o dash.
+    if (this.inputManager.isActionActive('mouse_left') || this.inputManager.consumeAction('mouse_left')) {
       actions.push("leftClick");
     }
-    if (this.inputManager.isActionActive('mouse_middle')) {
+    if (this.inputManager.isActionActive('mouse_middle') || this.inputManager.consumeAction('mouse_middle')) {
       actions.push("scrollClick");
     }
-    if (this.inputManager.isActionActive('mouse_right')) {
+    if (this.inputManager.isActionActive('mouse_right') || this.inputManager.consumeAction('mouse_right')) {
       actions.push("rightClick");
     }
 
@@ -80,14 +82,24 @@ export default class InputGateway {
       actions.push('swapWeapons');
     }
 
-    if (actions.length <= 0) return;
+    if (actions.length <= 0) {
+      this.inputManager.clearReleasedJustPressed();
+      return;
+    }
 
     // O cursor sempre deve ser convertido, pois atalhos de teclado (ex: slots) precisam saber para onde o mouse aponta!
     const screenX = this.inputManager.mouseLastCoordinates.x;
     const screenY = this.inputManager.mouseLastCoordinates.y;
     const mouseWorldCoordinates = screenToWorldFn(screenX, screenY);
 
+    this.inputManager.clearReleasedJustPressed();
+
     logger.log('input', 'Input handling complete. Delegating to domain update...');
     this.domain.handlePlayerInteractions({ actions: actions }, mouseWorldCoordinates);
+  }
+
+  /** Destrói os listeners e limpa o estado do InputManager associado. */
+  public destroy(): void {
+    this.inputManager.destroy();
   }
 }

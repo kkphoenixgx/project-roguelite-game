@@ -55,6 +55,17 @@ describe('OllamaHealthCheck', () => {
             expect(result.online).toBe(true);
             expect(result.hasTargetModel).toBe(false);
         });
+
+        it('deve retornar online=false graciosamente em caso de TimeoutError / AbortError', async () => {
+            const timeoutErr = new Error('Timeout de conexão (2500ms)');
+            timeoutErr.name = 'TimeoutError';
+            (global.fetch as any).mockRejectedValueOnce(timeoutErr);
+
+            const result = await checkOllamaHealth('qwen2.5:0.5b', 100);
+            expect(result.online).toBe(false);
+            expect(result.hasTargetModel).toBe(false);
+            expect(result.models).toEqual([]);
+        });
     });
 
     describe('warmupOllamaModel', () => {
@@ -83,6 +94,15 @@ describe('OllamaHealthCheck', () => {
             });
             
             const result = await warmupOllamaModel('qwen2.5:0.5b');
+            expect(result).toBe(false);
+        });
+
+        it('deve retornar false graciosamente em caso de TimeoutError / AbortError sem lançar exceção', async () => {
+            const abortErr = new Error('Timeout de conexão (4000ms)');
+            abortErr.name = 'AbortError';
+            (global.fetch as any).mockRejectedValueOnce(abortErr);
+
+            const result = await warmupOllamaModel('qwen2.5:0.5b', 100);
             expect(result).toBe(false);
         });
     });

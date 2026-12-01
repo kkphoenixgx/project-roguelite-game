@@ -4,6 +4,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 let activeMockWindow: any = null;
+vi.mock('@tauri-apps/api/core', () => ({
+    invoke: vi.fn().mockResolvedValue(undefined)
+}));
 vi.mock('@tauri-apps/api/window', () => ({
     getCurrentWindow: () => activeMockWindow || ({
         close: vi.fn(),
@@ -419,7 +422,7 @@ describe('Regressão de Governança: Proibição de Modais Nativos e Modais do S
             const { ConfirmationModal } = await import('../../adapters/web/GUIS/confirmationModalModule/ConfirmationModalGui');
             const confirmSpy = vi.spyOn(ConfirmationModal, 'confirm').mockResolvedValue(true);
             const { invoke } = await import('@tauri-apps/api/core');
-            vi.mocked(invoke).mockRejectedValueOnce(new Error('IPC unavailable'));
+            vi.mocked(invoke).mockRejectedValue(new Error('IPC unavailable'));
 
             const { default: WindowHudGui } = await import('../../adapters/web/GUIS/windowHudModule/WindowHudGui');
             new WindowHudGui();

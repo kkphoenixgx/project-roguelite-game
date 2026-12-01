@@ -5,17 +5,29 @@ mod settings_manager;
 pub mod log_config;
 pub mod crash_reporter;
 pub mod platform_env;
+pub mod process_manager;
 
 fn cleanup_zombie_processes() {
+    process_manager::kill_all_children();
+
     #[cfg(target_os = "windows")]
     {
-        let _ = std::process::Command::new("taskkill").args(["/F", "/IM", "ollama.exe"]).output();
-        let _ = std::process::Command::new("taskkill").args(["/F", "/IM", "panteao-engine.exe"]).output();
-        let _ = std::process::Command::new("taskkill").args(["/F", "/IM", "node.exe"]).output(); // Pode matar outros nodes no windows, cuidado
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/IM", "ollama.exe"])
+            .creation_flags(0x08000000)
+            .spawn();
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/IM", "panteao-engine.exe"])
+            .creation_flags(0x08000000)
+            .spawn();
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = std::process::Command::new("sh").arg("-c").arg("killall -9 ollama panteao-engine 2>/dev/null").output();
+        let _ = std::process::Command::new("sh")
+            .arg("-c")
+            .arg("killall -9 ollama panteao-engine 2>/dev/null")
+            .spawn();
     }
 }
 
@@ -30,6 +42,14 @@ fn exit_game(app: tauri::AppHandle) {
     #[cfg(target_os = "linux")]
     cleanup_linux_desktop_icon();
     app.exit(0);
+
+    // Fallback de saída instantânea: se o runtime do Tauri ou threads em espera
+    // (como loops de rede ou WebKit) não finalizarem em 150ms, força a saída limpa
+    // evitando que o jogo fique preso ou demore para fechar.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        std::process::exit(0);
+    });
 }
 
 #[cfg(target_os = "linux")]
@@ -177,8 +197,28 @@ pub fn run() {
         crash_reporter::log_crash_everywhere("Rust Core", &format!("Panic em {}", location), &message);
     }));
 
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|p| p.to_path_buf()))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_log::Builder::new().build())
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .targets([
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
+                        path: exe_dir.clone(),
+                        file_name: Some("game.log".to_string()),
+                    }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Folder {
+                        path: std::path::PathBuf::from("."),
+                        file_name: Some("game.log".to_string()),
+                    }),
+                    tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Webview),
+                ])
+                .build(),
+        )
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             cleanup_zombie_processes();
@@ -265,13 +305,24 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|_app_handle, event| {
-            #[cfg(target_os = "linux")]
             match event {
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
+                    cleanup_zombie_processes();
+                    #[cfg(target_os = "linux")]
                     cleanup_linux_desktop_icon();
+                    std::thread::spawn(|| {
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                        std::process::exit(0);
+                    });
                 }
                 tauri::RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed, .. } => {
+                    cleanup_zombie_processes();
+                    #[cfg(target_os = "linux")]
                     cleanup_linux_desktop_icon();
+                    std::thread::spawn(|| {
+                        std::thread::sleep(std::time::Duration::from_millis(150));
+                        std::process::exit(0);
+                    });
                 }
                 _ => {}
             }

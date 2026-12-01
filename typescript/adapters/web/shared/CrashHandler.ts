@@ -13,7 +13,7 @@ let isCrashOverlayVisible = false;
 let lastReportedMessage = '';
 let repeatCount = 0;
 
-async function sendToTauri(channel: string, level: string, message: string) {
+export async function sendToTauri(channel: string, level: string, message: string) {
     try {
         if ((window as any).__TAURI_INTERNALS__ || (window as any).__TAURI__) {
             const { invoke } = await import('@tauri-apps/api/core');
