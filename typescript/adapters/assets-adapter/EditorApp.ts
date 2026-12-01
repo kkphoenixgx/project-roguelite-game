@@ -18,6 +18,8 @@ import { ChunkManagerModal } from "./Components/ChunkManagerModal";
 import { ChunkSync } from "./Components/ChunkSync";
 import { VisualConfigMap, type MapVisualConfig } from "../web/shared/VisualConfigMap";
 import { InnerMapManager } from "./Components/InnerMapManager";
+import { MenuBar } from "./Components/MenuBar";
+import { getActiveModeChips, getToggleMenuLabels, type EditorToggleState } from "./Components/ToolbarStatus";
 
 export class EditorApp {
     private scanner: AssetScanner;
@@ -35,7 +37,7 @@ export class EditorApp {
     private currentMap: SelectedMapConfig;
 
     constructor() {
-        // Higienização preventiva de localStorage contra corrupção de mundos raiz
+        //? Higienização preventiva de localStorage contra corrupção de mundos raiz
         if (typeof localStorage !== 'undefined') {
             try {
                 const rawIntermaps = localStorage.getItem('rpg_assets_adapter_intermaps');
@@ -68,7 +70,6 @@ export class EditorApp {
         this.chunkSync = new ChunkSync();
         this.currentMap = this.initCurrentMap('vilgem');
 
-        // 1. Canvas Central (Área do Mapa)
         this.canvas = new MapCanvas(
             'canvas-container',
             this.currentMap,
@@ -82,7 +83,6 @@ export class EditorApp {
         );
         this.canvas.getAssetDefinition = (id: string) => this.scanner.getAssetById(id);
 
-        // 2. Modal do Gerenciador de Chunks & Terreno
         this.chunkManagerModal = new ChunkManagerModal(
             this.currentMap,
             (updatedMap) => {
@@ -96,7 +96,6 @@ export class EditorApp {
             () => this.canvas.placedAssets
         );
 
-        // 3. Coluna Direita (Propriedades)
         this.propertiesPanel = new PropertiesPanel(
             'properties-panel',
             this.canvas,
@@ -107,14 +106,11 @@ export class EditorApp {
             (mapToOpen) => this.openMapInEditor(mapToOpen)
         );
 
-        // 3. Coluna Esquerda (Gaveta de Assets Dinâmica)
         this.drawer = new AssetDrawer(
             this.scanner,
             (selectedAsset) => {
-                // Ao clicar no asset da gaveta, guarda no window para facilitar stamp ou drag
                 (window as any).__draggedAssetData = selectedAsset;
-                // Se o Pincel de Textura de Chunk estiver ativo ou o usuário clicar num asset de terreno/chunk/estrada/água,
-                // atualiza a textura ativa do pincel
+                //? Atualiza a textura ativa do pincel de chunk ao selecionar asset de terreno ou estrada
                 if (
                     this.canvas.isChunkBrushMode ||
                     selectedAsset.category === 'chunks' ||
@@ -126,8 +122,8 @@ export class EditorApp {
                 }
             }
         );
+        this.drawer.onNewSpriteRequested = () => this.spriteDefModal.open();
 
-        // 4. Redimensionamento Interativo dos Painéis Laterais (Splitters/Resizers)
         this.panelResizer = new PanelResizer({
             drawerId: 'asset-drawer',
             drawerResizerId: 'drawer-resizer',
@@ -138,12 +134,10 @@ export class EditorApp {
             }
         });
 
-        // 5. Modal para Definir Novos Sprites
         this.spriteDefModal = new SpriteDefinitionModal(
             this.scanner,
             (newAsset) => {
                 this.drawer.refresh();
-                // Adiciona uma instância no centro da visualização atual
                 const centerWorld = this.canvas.screenToWorld(
                     this.canvas['canvas'].width / 2,
                     this.canvas['canvas'].height / 2
@@ -152,14 +146,12 @@ export class EditorApp {
             }
         );
 
-        // 6. Modal de Seleção de Mapa ("Selecione o mapa")
         this.mapSelectorModal = new MapSelectorModal(async (selectedMap) => {
             await this.openMapInEditor(selectedMap);
         });
 
         this.bindGlobalToolbarEvents();
 
-        // 7. Carrega automaticamente chunks e assets reais do código do mapa
         this.loadMapChunks(this.currentMap.id);
         this.loadWorldAssets(this.currentMap.id);
         this.updateTopBarTitle();
@@ -266,7 +258,7 @@ export class EditorApp {
 
     private triggerAutoSave(): void {
         if (this.currentMap.id === 'blank_project') {
-            // No projeto em branco, o objetivo é compor e exportar imagem de fundo (sem gravar entidades no VilgemWorld)
+            //? Projeto em branco: compor e exportar imagem de fundo sem persistência de entidades
             this.updateSyncBadge('saved', `🎨 Textura Fixa pronta (${this.canvas.placedAssets.length} elementos)`);
             return;
         }
@@ -276,7 +268,7 @@ export class EditorApp {
             return;
         }
 
-        // Sincroniza Double-Bind automático para portais posicionados
+        //? Sincroniza Double-Bind automático para portais posicionados
         const portals = this.canvas.placedAssets.filter(a => a.isPortal || a.presetId.includes('portal'));
         for (const p of portals) {
             InnerMapManager.getInstance().syncDoubleBind(p, this.currentMap);
@@ -304,7 +296,35 @@ export class EditorApp {
         text.textContent = message || (status === 'saved' ? '✓ Sincronizado com VilgemWorld.ts' : 'Salvando...');
     }
 
+    private getToggleState(): EditorToggleState {
+        return {
+            snapToGrid: this.canvas.snapToGrid,
+            gridSize: this.canvas.gridSize,
+            showHitboxes: this.canvas.showHitboxes,
+            showPlayerReference: this.canvas.showPlayerReference,
+            isStampMode: this.canvas.isStampMode,
+            isChunkBrushMode: this.canvas.isChunkBrushMode,
+            chunkBrushRadius: this.canvas.chunkBrushRadius
+        };
+    }
+
+    /** Atualiza os chips de modos ativos no canto direito da barra de menus. */
+    private renderActiveModes(): void {
+        const container = document.getElementById('active-modes-indicator');
+        if (!container) return;
+        container.innerHTML = getActiveModeChips(this.getToggleState())
+            .map(chip => `<span class="active-mode-chip" data-mode="${chip.id}" title="${chip.title}">${chip.label}</span>`)
+            .join('');
+    }
+
     private bindGlobalToolbarEvents(): void {
+        const menuBarRoot = document.getElementById('editor-menu-bar');
+        if (menuBarRoot) new MenuBar(menuBarRoot);
+
+        document.getElementById('btn-menu-new-map')?.addEventListener('click', () => {
+            this.mapSelectorModal.openCreateForm();
+        });
+
         const btnOpenSpriteModal = document.getElementById('btn-open-sprite-modal');
         btnOpenSpriteModal?.addEventListener('click', () => {
             this.spriteDefModal.open();
@@ -344,11 +364,10 @@ export class EditorApp {
                 this.canvas.showGrid = true;
             }
             if (snapText) {
-                snapText.textContent = this.canvas.snapToGrid 
-                    ? `Grid Snap: Ativo (${this.canvas.gridSize}px)` 
-                    : 'Grid Snap: Desligado';
+                snapText.textContent = getToggleMenuLabels(this.getToggleState()).snap;
             }
             btnToggleSnap.classList.toggle('active', this.canvas.snapToGrid);
+            this.renderActiveModes();
             this.canvas.render();
             this.propertiesPanel.render();
         });
@@ -357,11 +376,10 @@ export class EditorApp {
         const hitboxText = document.getElementById('hitbox-status-text');
         const updateHitboxButtonState = () => {
             if (hitboxText) {
-                hitboxText.textContent = this.canvas.showHitboxes
-                    ? 'Hitboxes (F2): Ativo'
-                    : 'Hitboxes (F2): Off';
+                hitboxText.textContent = getToggleMenuLabels(this.getToggleState()).hitboxes;
             }
             btnToggleHitboxes?.classList.toggle('active', this.canvas.showHitboxes);
+            this.renderActiveModes();
         };
 
         btnToggleHitboxes?.addEventListener('click', () => {
@@ -369,14 +387,11 @@ export class EditorApp {
             updateHitboxButtonState();
         });
 
-        // Alternar referência visual do Player Idle no canto inferior
         const btnTogglePlayerRef = document.getElementById('btn-quick-toggle-player-ref');
         const playerRefText = document.getElementById('player-ref-text');
         const updatePlayerRefButtonState = () => {
             if (playerRefText) {
-                playerRefText.textContent = this.canvas.showPlayerReference
-                    ? 'Player Ref (P): On'
-                    : 'Player Ref (P): Off';
+                playerRefText.textContent = getToggleMenuLabels(this.getToggleState()).playerRef;
             }
             btnTogglePlayerRef?.classList.toggle('active', this.canvas.showPlayerReference);
         };
@@ -386,16 +401,14 @@ export class EditorApp {
             updatePlayerRefButtonState();
         });
 
-        // Alternar Modo Carimbo / Pincel Contínuo
         const btnToggleStamp = document.getElementById('btn-quick-stamp-mode');
         const stampText = document.getElementById('stamp-status-text');
         const updateStampButtonState = () => {
             if (stampText) {
-                stampText.textContent = this.canvas.isStampMode
-                    ? 'Carimbo (B): Ativo'
-                    : 'Carimbo (B): Off';
+                stampText.textContent = getToggleMenuLabels(this.getToggleState()).stamp;
             }
             btnToggleStamp?.classList.toggle('active', this.canvas.isStampMode);
+            this.renderActiveModes();
         };
 
         btnToggleStamp?.addEventListener('click', () => {
@@ -409,16 +422,14 @@ export class EditorApp {
             this.propertiesPanel.render();
         };
 
-        // Alternar Pincel de Textura de Chunk (Chunk Texture Brush Tool - Tecla T)
         const btnToggleChunkBrush = document.getElementById('btn-quick-chunk-brush');
         const chunkBrushText = document.getElementById('chunk-brush-status-text');
         const updateChunkBrushButtonState = () => {
             if (chunkBrushText) {
-                chunkBrushText.textContent = this.canvas.isChunkBrushMode
-                    ? `Pincel Chunk (T): Ativo (${this.canvas.chunkBrushRadius}px)`
-                    : 'Pincel Chunk (T): Off';
+                chunkBrushText.textContent = getToggleMenuLabels(this.getToggleState()).chunkBrush;
             }
             btnToggleChunkBrush?.classList.toggle('active', this.canvas.isChunkBrushMode);
+            this.renderActiveModes();
         };
 
         btnToggleChunkBrush?.addEventListener('click', () => {
@@ -434,7 +445,6 @@ export class EditorApp {
             this.propertiesPanel.render();
         };
 
-        // Atualiza o estado dos botões na toolbar se teclas de atalho forem pressionadas
         window.addEventListener('keydown', (e) => {
             if (e.key === 'F2') {
                 updateHitboxButtonState();
@@ -455,10 +465,11 @@ export class EditorApp {
                 updateStampButtonState();
             }
         });
+
+        this.renderActiveModes();
     }
 }
 
-// Inicializa a aplicação ao carregar o DOM
 window.addEventListener('DOMContentLoaded', () => {
     (window as any).editorApp = new EditorApp();
 });

@@ -58,6 +58,11 @@ export interface IntermapDefinition {
   items?: IntermapItemConfig[] | undefined;
   collisionData?: any[] | undefined;
   originChunk?: { cx: number; cy: number } | undefined;
+  /**
+   * Mapa independente: não é interior de outro mundo e é listado como mapa próprio no editor.
+   * Nesse caso `parentWorldId` indica apenas o mapa de referência para portais de retorno.
+   */
+  standalone?: boolean | undefined;
 }
 
 export class IntermapRegistry {
@@ -107,7 +112,7 @@ export class IntermapRegistry {
   }
 }
 
-// Registro default inicial correspondente ao intermapsMap.json
+  //? Registro default inicial correspondente ao catálogo de intermaps
 IntermapRegistry.register({
   id: "interior_black_default",
   name: "Interior Escuro",

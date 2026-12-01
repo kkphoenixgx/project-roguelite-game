@@ -33,6 +33,7 @@ jobs:
         run: |
           mkdir -p src-tauri/bin
           touch src-tauri/bin/ollama-x86_64-unknown-linux-gnu
+          touch src-tauri/bin/panteao-engine-x86_64-unknown-linux-gnu
 
       - name: Executar Sanity Check Nativo (Rust AST)
         run: cargo check --manifest-path src-tauri/Cargo.toml

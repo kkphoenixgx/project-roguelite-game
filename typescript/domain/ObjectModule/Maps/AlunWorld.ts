@@ -10,6 +10,5 @@ export default class AlunWorld extends GameWorld {
     // <!-- ASSETS_ADAPTER_MAP_DIMS_END -->
 
     protected async generateCustomElements(): Promise<void> {
-        // Adicione NPCs, inimigos e elementos customizados da torre aqui
     }
 }

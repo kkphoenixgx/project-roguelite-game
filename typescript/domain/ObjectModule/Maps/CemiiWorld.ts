@@ -17,6 +17,5 @@ export default class CemiiWorld extends GameWorld {
     ];
 
     protected async generateCustomElements(): Promise<void> {
-        // Adicione NPCs, inimigos e elementos customizados das ruínas aqui
     }
 }

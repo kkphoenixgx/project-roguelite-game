@@ -20,7 +20,7 @@ export default class PlayerBroochManager {
   public globalActiveLoadout: (string | null)[] = [null, null, null, null];
   private _activeExecutedBrooches: Set<string> = new Set();
 
-  // Estrutura reutilizável para Zero-GC no hot path de takeDamage
+  //! Estrutura reutilizável de payload para preservar Zero-GC no hot path de dano
   private _cachedDamageResult: BroochDamageHookResult = {
     absorbed: false,
     extraDodge: 0,
@@ -29,7 +29,12 @@ export default class PlayerBroochManager {
     preventDeath: false
   };
 
-  constructor(private player: any, private eventManager: IEventManager) {}
+  //! Contexto reutilizável para onUpdate de broches (Zero-GC)
+  private _cachedContext: { player: any; eventManager: IEventManager };
+
+  constructor(private player: any, private eventManager: IEventManager) {
+    this._cachedContext = { player: this.player, eventManager: this.eventManager };
+  }
 
   public equipPassive(passiveId: string | null, slotIndex: number): void {
     if (slotIndex < 0 || slotIndex >= 4) return;
@@ -135,7 +140,9 @@ export default class PlayerBroochManager {
   }
 
   public update(deltaTime: number): void {
-    const ctx = { player: this.player, eventManager: this.eventManager };
+    const ctx = this._cachedContext;
+    ctx.player = this.player;
+    ctx.eventManager = this.eventManager;
     for (let i = 0; i < 4; i++) {
       const activeId = this.globalActiveLoadout[i];
       if (activeId) {
@@ -149,7 +156,6 @@ export default class PlayerBroochManager {
       }
     }
 
-    // Executa updates de broches ativos disparados diretamente
     for (const extraId of this._activeExecutedBrooches) {
       if (!this.globalActiveLoadout.some(b => b && BroochRegistry.getCanonicalId(b) === extraId)) {
         const def = BroochRegistry.get(extraId);
@@ -168,7 +174,6 @@ export default class PlayerBroochManager {
 
     const ctx = { player: this.player, eventManager: this.eventManager };
 
-    // Executa hooks de broches ativos e passivos equipados
     for (let i = 0; i < 4; i++) {
       const activeId = this.globalActiveLoadout[i];
       if (activeId) {
@@ -188,7 +193,6 @@ export default class PlayerBroochManager {
       }
     }
 
-    // Executa hooks de broches ativos disparados diretamente
     for (const extraId of this._activeExecutedBrooches) {
       if (!this.globalActiveLoadout.some(b => b && BroochRegistry.getCanonicalId(b) === extraId)) {
         const def = BroochRegistry.get(extraId);
