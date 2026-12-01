@@ -66,3 +66,7 @@ storybook-static/
 # QEMU Windows VM Virtual Disks & E2E Test Outputs
 qemu-windows-vm/
 test-output/windows-e2e/
+
+# Coverage
+
+coverage/
