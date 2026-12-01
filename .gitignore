@@ -59,3 +59,7 @@ stryker.log
 # Storybook
 
 storybook-static/
+
+qemu-windows-vm/
+docker/test-output/
+test-output/windows-e2e/
